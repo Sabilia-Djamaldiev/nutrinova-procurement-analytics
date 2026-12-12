@@ -1,0 +1,230 @@
+DEFINE
+    MEASURE 'KPI'[As of date] = DATE(2026, 11, 5)
+    MEASURE 'KPI'[Sales] = SUM(fact_product_month[revenue_eur])
+    MEASURE 'KPI'[Sales 2025] = CALCULATE([Sales], dim_month[year] = 2025)
+    MEASURE 'KPI'[Sales 2026] = CALCULATE([Sales], dim_month[year] = 2026)
+    MEASURE 'KPI'[Sales growth %] = DIVIDE([Sales 2026] - [Sales 2025], [Sales 2025])
+    MEASURE 'KPI'[Units sold] = SUM(fact_product_month[unit_volume])
+    MEASURE 'KPI'[Contribution margin] = SUM(fact_product_month[contribution_margin_eur])
+    MEASURE 'KPI'[Margin rate] = DIVIDE([Contribution margin], [Sales])
+    MEASURE 'KPI'[Margin rate 2025] = CALCULATE([Margin rate], dim_month[year] = 2025)
+    MEASURE 'KPI'[Margin rate 2026] = CALCULATE([Margin rate], dim_month[year] = 2026)
+    MEASURE 'KPI'[Margin rate change (pts)] = ([Margin rate 2026] - [Margin rate 2025]) * 100
+    MEASURE 'KPI'[Material cost (products)] = SUM(fact_product_month[material_cost_eur])
+    MEASURE 'KPI'[Processing cost] = SUM(fact_product_month[processing_cost_eur])
+    MEASURE 'KPI'[Logistics cost] = SUM(fact_product_month[logistics_cost_eur])
+    MEASURE 'KPI'[Share of sales] = DIVIDE([Sales], CALCULATE([Sales], REMOVEFILTERS(dim_product)))
+    MEASURE 'KPI'[Share of margin] = DIVIDE([Contribution margin], CALCULATE([Contribution margin], REMOVEFILTERS(dim_product)))
+    MEASURE 'KPI'[EBITDA margin 2025] = CALCULATE(MAX(income_statement[ebitda_margin_pct]), income_statement[year] = 2025) / 100
+    MEASURE 'KPI'[EBITDA margin 2026] = CALCULATE(MAX(income_statement[ebitda_margin_pct]), income_statement[year] = 2026) / 100
+    MEASURE 'KPI'[EBITDA margin change (pts)] = ([EBITDA margin 2026] - [EBITDA margin 2025]) * 100
+    MEASURE 'KPI'[Material cost] = SUM(fact_material_requirements[material_cost_eur])
+    MEASURE 'KPI'[Material cost 2025] = CALCULATE([Material cost], dim_month[year] = 2025)
+    MEASURE 'KPI'[Material cost 2026] = CALCULATE([Material cost], dim_month[year] = 2026)
+    MEASURE 'KPI'[Material cost growth %] = DIVIDE([Material cost 2026] - [Material cost 2025], [Material cost 2025])
+    MEASURE 'KPI'[Material cost change] = [Material cost 2026] - [Material cost 2025]
+    MEASURE 'KPI'[Materials share of sales 2025] = DIVIDE([Material cost 2025], [Sales 2025])
+    MEASURE 'KPI'[Materials share of sales 2026] = DIVIDE([Material cost 2026], [Sales 2026])
+    MEASURE 'KPI'[Materials share change (pts)] = ([Materials share of sales 2026] - [Materials share of sales 2025]) * 100
+    MEASURE 'KPI'[Quantity required] = SUM(fact_material_requirements[required_quantity])
+    MEASURE 'KPI'[Price paid per unit] = DIVIDE([Material cost], [Quantity required])
+    MEASURE 'KPI'[Average market price] = AVERAGE(fact_market_prices[price_eur_per_unit])
+    MEASURE 'KPI'[Price index (Jan 2025 = 100)] = DIVIDE([Average market price], CALCULATE([Average market price], REMOVEFILTERS(dim_month), dim_month[month_date] = DATE(2025, 1, 1))) * 100
+    MEASURE 'KPI'[Price change %] = VAR p25 = CALCULATE([Average market price], dim_month[year] = 2025) VAR p26 = CALCULATE([Average market price], dim_month[year] = 2026) RETURN DIVIDE(p26 - p25, p25)
+    MEASURE 'KPI'[Average price rise (used materials)] = AVERAGEX(CALCULATETABLE(VALUES(dim_material[material_id]), dim_material[used_in_recipes] = TRUE()), [Price change %])
+    MEASURE 'KPI'[Cost change due to prices] = SUMX(VALUES(dim_material[material_id]), VAR q26 = CALCULATE([Quantity required], dim_month[year] = 2026) VAR w25 = CALCULATE([Price paid per unit], dim_month[year] = 2025) VAR w26 = CALCULATE([Price paid per unit], dim_month[year] = 2026) RETURN q26 * (w26 - w25))
+    MEASURE 'KPI'[Cost change due to volume and mix] = SUMX(VALUES(dim_material[material_id]), VAR q25 = CALCULATE([Quantity required], dim_month[year] = 2025) VAR q26 = CALCULATE([Quantity required], dim_month[year] = 2026) VAR w25 = CALCULATE([Price paid per unit], dim_month[year] = 2025) RETURN (q26 - q25) * w25)
+    MEASURE 'KPI'[Order spend] = CALCULATE(SUM(fact_purchases[amount_eur]), fact_purchases[verified] = TRUE())
+    MEASURE 'KPI'[Orders] = CALCULATE(COUNTROWS(fact_purchases), fact_purchases[verified] = TRUE())
+    MEASURE 'KPI'[Suppliers with orders] = CALCULATE(DISTINCTCOUNT(fact_purchases[supplier_id]), fact_purchases[verified] = TRUE())
+    MEASURE 'KPI'[Late orders] = CALCULATE([Orders], fact_purchases[is_late] = TRUE())
+    MEASURE 'KPI'[Late orders %] = DIVIDE([Late orders], [Orders])
+    MEASURE 'KPI'[Late orders % 2025] = CALCULATE([Late orders %], dim_month[year] = 2025)
+    MEASURE 'KPI'[Late orders % 2026] = CALCULATE([Late orders %], dim_month[year] = 2026)
+    MEASURE 'KPI'[Late orders change (pts)] = ([Late orders % 2026] - [Late orders % 2025]) * 100
+    MEASURE 'KPI'[Average delay when late (days)] = CALCULATE(AVERAGE(fact_purchases[delay_days]), fact_purchases[verified] = TRUE(), fact_purchases[is_late] = TRUE())
+    MEASURE 'KPI'[Sustainability score (weighted by spend)] = DIVIDE(SUMX(dim_supplier, dim_supplier[sustainability_score_100] * [Order spend]), [Order spend])
+    MEASURE 'KPI'[Share of order spend] = DIVIDE([Order spend], CALCULATE([Order spend], REMOVEFILTERS(dim_material), REMOVEFILTERS(dim_supplier)))
+    MEASURE 'KPI'[Days of stock] = SUM(inventory[coverage_days])
+    MEASURE 'KPI'[Safety stock (days)] = SUM(inventory[safety_days])
+    MEASURE 'KPI'[Fastest delivery (days)] = CALCULATE(MIN(dim_supplier[lead_time_days]), TREATAS(VALUES(dim_material[material_id]), dim_supplier[material_id]))
+    MEASURE 'KPI'[Stock minus delivery time (days)] = IF(NOT ISBLANK([Days of stock]), [Days of stock] - [Fastest delivery (days)])
+    MEASURE 'KPI'[Materials below safety stock] = COALESCE(CALCULATE(COUNTROWS(inventory), inventory[below_safety] = TRUE(), dim_material[used_in_recipes] = TRUE()), 0)
+    MEASURE 'KPI'[Materials where stock ends before a delivery] = COALESCE(COUNTROWS(FILTER(CALCULATETABLE(VALUES(dim_material[material_id]), dim_material[used_in_recipes] = TRUE()), [Days of stock] < [Fastest delivery (days)])), 0)
+    MEASURE 'KPI'[Days to contract end] = DATEDIFF([As of date], MIN(dim_supplier[contract_end_date]), DAY)
+    MEASURE 'KPI'[Contracts ending within 90 days] = COALESCE(COUNTROWS(FILTER(dim_supplier, LOOKUPVALUE(dim_material[used_in_recipes], dim_material[material_id], dim_supplier[material_id]) = TRUE() && DATEDIFF([As of date], dim_supplier[contract_end_date], DAY) <= 90 && dim_supplier[contract_end_date] >= [As of date])), 0)
+    MEASURE 'KPI'[Supplier countries] = CALCULATE(DISTINCTCOUNT(dim_supplier[country]), TREATAS(VALUES(dim_material[material_id]), dim_supplier[material_id]))
+    MEASURE 'KPI'[Materials sourced from one country] = COALESCE(COUNTROWS(FILTER(CALCULATETABLE(VALUES(dim_material[material_id]), dim_material[used_in_recipes] = TRUE()), [Supplier countries] = 1)), 0)
+    MEASURE 'KPI'[Materials used in recipes] = COUNTROWS(CALCULATETABLE(VALUES(dim_material[material_id]), dim_material[used_in_recipes] = TRUE()))
+    MEASURE 'KPI'[Card Sales] = FORMAT([Sales 2026] / 1000000, "€0.00") & "m"
+    MEASURE 'KPI'[Card Sales note] = IF([Sales growth %] >= 0, "▲ ", "▼ ") & FORMAT([Sales growth %], "+0.0%;-0.0%") & " vs 2025"
+    MEASURE 'KPI'[Card EBITDA margin] = FORMAT([EBITDA margin 2026], "0.0%")
+    MEASURE 'KPI'[Card EBITDA margin note] = IF([EBITDA margin change (pts)] >= 0, "▲ ", "▼ ") & FORMAT([EBITDA margin change (pts)], "+0.0;-0.0") & " pt vs 2025"
+    MEASURE 'KPI'[Card Material cost] = FORMAT([Material cost 2026] / 1000000, "€0.00") & "m"
+    MEASURE 'KPI'[Card Material cost note] = IF([Material cost growth %] >= 0, "▲ ", "▼ ") & FORMAT([Material cost growth %], "+0.0%;-0.0%") & " vs 2025"
+    MEASURE 'KPI'[Card Materials share] = FORMAT([Materials share of sales 2026], "0.0%")
+    MEASURE 'KPI'[Card Materials share note] = IF([Materials share change (pts)] >= 0, "▲ ", "▼ ") & FORMAT([Materials share change (pts)], "+0.0;-0.0") & " pt vs 2025"
+    MEASURE 'KPI'[Card Price rise] = FORMAT([Average price rise (used materials)], "+0.0%;-0.0%")
+    MEASURE 'KPI'[Card Price rise note] = COUNTROWS(FILTER(CALCULATETABLE(VALUES(dim_material[material_id]), dim_material[used_in_recipes] = TRUE()), [Price change %] > 0)) & " of the " & [Materials used in recipes] & " materials used are up"
+    MEASURE 'KPI'[Card Fastest riser] = MAXX(TOPN(1, ADDCOLUMNS(CALCULATETABLE(VALUES(dim_material[material]), dim_material[used_in_recipes] = TRUE()), "@c", [Price change %]), [@c], DESC), dim_material[material])
+    MEASURE 'KPI'[Card Fastest riser note] = FORMAT(MAXX(TOPN(1, ADDCOLUMNS(CALCULATETABLE(VALUES(dim_material[material]), dim_material[used_in_recipes] = TRUE()), "@c", [Price change %]), [@c], DESC), [@c]), "+0.0%;-0.0%") & " vs 2025"
+    MEASURE 'KPI'[Card Price effect] = "€" & FORMAT([Cost change due to prices] / 1000, "0") & "k"
+    MEASURE 'KPI'[Card Price effect note] = "of the " & FORMAT([Material cost change] / 1000, "+€0;-€0") & "k total"
+    MEASURE 'KPI'[Card Order spend] = FORMAT([Order spend] / 1000000, "€0.0") & "m"
+    MEASURE 'KPI'[Card Order spend note] = [Orders] & " orders · " & [Suppliers with orders] & " suppliers"
+    MEASURE 'KPI'[Card Late orders] = FORMAT([Late orders %], "0.0%")
+    MEASURE 'KPI'[Card Late orders note] = IF([Late orders change (pts)] >= 0, "▲ ", "▼ ") & FORMAT([Late orders change (pts)], "+0.0;-0.0") & " pt vs 2025"
+    MEASURE 'KPI'[Card Delay] = FORMAT([Average delay when late (days)], "0.0") & " days"
+    MEASURE 'KPI'[Card Delay note] = "per late order"
+    MEASURE 'KPI'[Card Sustainability] = FORMAT([Sustainability score (weighted by spend)], "0") & " / 100"
+    MEASURE 'KPI'[Card Sustainability note] = "must not fall"
+    MEASURE 'KPI'[Card Below safety] = FORMAT([Materials below safety stock], "0")
+    MEASURE 'KPI'[Card Below safety note] = CONCATENATEX(FILTER(CALCULATETABLE(VALUES(dim_material[material]), dim_material[used_in_recipes] = TRUE()), CALCULATE(COUNTROWS(inventory), inventory[below_safety] = TRUE()) > 0), LOWER(dim_material[material]) & ": " & FORMAT([Days of stock], "0") & " days of stock", ", ")
+    MEASURE 'KPI'[Card Stock short] = FORMAT([Materials where stock ends before a delivery], "0")
+    MEASURE 'KPI'[Card Stock short note] = CONCATENATEX(FILTER(CALCULATETABLE(VALUES(dim_material[material]), dim_material[used_in_recipes] = TRUE()), [Days of stock] < [Fastest delivery (days)]), LOWER(dim_material[material]), ", ", [Days of stock], ASC)
+    MEASURE 'KPI'[Card Contracts] = FORMAT([Contracts ending within 90 days], "0")
+    MEASURE 'KPI'[Card Contracts note] = CONCATENATEX(FILTER(dim_supplier, LOOKUPVALUE(dim_material[used_in_recipes], dim_material[material_id], dim_supplier[material_id]) = TRUE() && DATEDIFF([As of date], dim_supplier[contract_end_date], DAY) <= 90 && dim_supplier[contract_end_date] >= [As of date]), LOWER(dim_supplier[material]) & ", " & dim_supplier[supplier_id] & ", in " & DATEDIFF([As of date], dim_supplier[contract_end_date], DAY) & " days", " · ")
+    MEASURE 'KPI'[Card One country] = [Materials sourced from one country] & " of " & [Materials used in recipes]
+    MEASURE 'KPI'[Card One country note] = "no geographic spread"
+    MEASURE 'KPI'[Used in recipes flag] = CALCULATE(COUNTROWS(dim_material), dim_material[used_in_recipes] = TRUE())
+    MEASURE 'KPI'[Price index, used materials] = IF([Used in recipes flag] > 0, [Price index (Jan 2025 = 100)])
+    MEASURE 'KPI'[Price change %, used materials] = IF([Used in recipes flag] > 0, [Price change %])
+    MEASURE 'KPI'[Days of stock, used materials] = IF([Used in recipes flag] > 0, [Days of stock])
+    MEASURE 'KPI'[Fastest delivery, used materials] = IF([Used in recipes flag] > 0 && NOT ISBLANK([Days of stock]), [Fastest delivery (days)])
+    MEASURE 'KPI'[Safety stock days, used materials] = IF([Used in recipes flag] > 0, [Safety stock (days)])
+    MEASURE 'KPI'[Stock minus delivery, used materials] = IF([Used in recipes flag] > 0, [Stock minus delivery time (days)])
+    MEASURE 'KPI'[Stock alert] = IF([Used in recipes flag] > 0 && NOT ISBLANK([Days of stock]), SWITCH(TRUE(), [Days of stock] < [Safety stock (days)], "Below safety stock", [Days of stock] < [Fastest delivery (days)], "Stock ends before a delivery", "OK"))
+    MEASURE 'KPI'[Days to earliest contract end] = DATEDIFF([As of date], MIN(dim_supplier[contract_end_date]), DAY)
+    MEASURE 'KPI'[Offer saving on price alone] = DIVIDE(SUM(supplier_offers[discount_pct]), 100)
+    MEASURE 'KPI'[Offer saving with transport added] = DIVIDE(-SUM(supplier_offers[landed_vs_current_pct]), 100)
+    MEASURE 'KPI'[Raw materials] = SUM(income_statement[material_cost_eur])
+    MEASURE 'KPI'[Processing] = SUM(income_statement[processing_cost_eur])
+    MEASURE 'KPI'[Logistics] = SUM(income_statement[logistics_cost_eur])
+    MEASURE 'KPI'[Overhead] = SUM(income_statement[overhead_eur])
+    MEASURE 'KPI'[Sales and marketing] = SUM(income_statement[sales_marketing_eur])
+    MEASURE 'KPI'[EBITDA] = SUM(income_statement[ebitda_eur])
+    MEASURE 'KPI'[Materials share of sales (monthly)] = DIVIDE([Material cost (products)], [Sales])
+    MEASURE 'KPI'[EBITDA margin (monthly estimate)] = DIVIDE([Contribution margin] - 0.12 * [Sales], [Sales])
+    MEASURE 'KPI'[Average price index, used materials] = AVERAGEX(CALCULATETABLE(VALUES(dim_material[material_id]), dim_material[used_in_recipes] = TRUE()), [Price index (Jan 2025 = 100)])
+    MEASURE 'KPI'[Fastest riser price index] = VAR n = CALCULATE(MAXX(TOPN(1, ADDCOLUMNS(CALCULATETABLE(VALUES(dim_material[material]), dim_material[used_in_recipes] = TRUE()), "@c", [Price change %]), [@c], DESC), dim_material[material]), REMOVEFILTERS(dim_month)) RETURN CALCULATE([Price index (Jan 2025 = 100)], dim_material[material] = n)
+    MEASURE 'KPI'[Bridge value] = SWITCH(SELECTEDVALUE(bridge_steps[Step]), "2025 cost", CALCULATE([Material cost (products)], dim_month[year] = 2025), "More units sold", [Bill change from units sold], "Product mix", [Bill change from product mix], "Higher prices", [Bill change from prices])
+    MEASURE 'KPI'[Scorecard rank] = RANKX(ALL(dim_supplier), [Order spend], , DESC)
+    MEASURE 'KPI'[SC Order spend] = IF([Scorecard rank] <= 8, [Order spend])
+    MEASURE 'KPI'[SC Share of material] = IF([Scorecard rank] <= 8, DIVIDE(SUM(dim_supplier[spend_share_of_material_pct]), 100))
+    MEASURE 'KPI'[SC On time] = IF([Scorecard rank] <= 8, DIVIDE(SUM(dim_supplier[ontime_orders_pct]), 100))
+    MEASURE 'KPI'[SC Delivery time] = IF([Scorecard rank] <= 8, SUM(dim_supplier[lead_time_days]))
+    MEASURE 'KPI'[SC Risk] = IF([Scorecard rank] <= 8, SUM(dim_supplier[supplier_risk_1_5]) & " / 5")
+    MEASURE 'KPI'[SC Sustainability] = IF([Scorecard rank] <= 8, SUM(dim_supplier[sustainability_score_100]))
+    MEASURE 'KPI'[SC Contract] = IF([Scorecard rank] <= 8, SELECTEDVALUE(dim_supplier[pricing_type]))
+    MEASURE 'KPI'[SC Contract ends] = IF([Scorecard rank] <= 8, MIN(dim_supplier[contract_end_date]))
+    MEASURE 'KPI'[SC On time font] = VAR x = SUM(dim_supplier[ontime_orders_pct]) RETURN IF([Scorecard rank] <= 8, SWITCH(TRUE(), x >= 85, "#1f8a57", x >= 75, "#9a6b00", "#c93c33"))
+    MEASURE 'KPI'[SC On time back] = VAR x = SUM(dim_supplier[ontime_orders_pct]) RETURN IF([Scorecard rank] <= 8, SWITCH(TRUE(), x >= 85, "#e3f3ea", x >= 75, "#fbf1d9", "#fbe3e1"))
+    MEASURE 'KPI'[SC Risk font] = VAR x = SUM(dim_supplier[supplier_risk_1_5]) RETURN IF([Scorecard rank] <= 8, SWITCH(TRUE(), x <= 2, "#1f8a57", x <= 3, "#9a6b00", "#c93c33"))
+    MEASURE 'KPI'[SC Risk back] = VAR x = SUM(dim_supplier[supplier_risk_1_5]) RETURN IF([Scorecard rank] <= 8, SWITCH(TRUE(), x <= 2, "#e3f3ea", x <= 3, "#fbf1d9", "#fbe3e1"))
+    MEASURE 'KPI'[SC Sustainability font] = VAR x = SUM(dim_supplier[sustainability_score_100]) RETURN IF([Scorecard rank] <= 8, SWITCH(TRUE(), x >= 80, "#1f8a57", x >= 70, "#9a6b00", "#c93c33"))
+    MEASURE 'KPI'[SC Sustainability back] = VAR x = SUM(dim_supplier[sustainability_score_100]) RETURN IF([Scorecard rank] <= 8, SWITCH(TRUE(), x >= 80, "#e3f3ea", x >= 70, "#fbf1d9", "#fbe3e1"))
+    MEASURE 'KPI'[Sales bar colour] = IF(SELECTEDVALUE(dim_month[status]) = "Forecast", "#f0b27a", "#e0701f")
+    MEASURE 'KPI'[Order spend bar colour] = IF(SELECTEDVALUE(dim_month[status]) = "Forecast", "#8fa8e8", "#2456c9")
+    MEASURE 'KPI'[SC Order spend text] = IF([Scorecard rank] <= 8, FORMAT([Order spend] / 1000000, "€0.00") & "m")
+    MEASURE 'KPI'[Alert detail] = VAR mid = SELECTEDVALUE(dim_material[material_id]) VAR t = SELECTEDVALUE(alert_types[Alert]) VAR d = [Days of stock] VAR f = [Fastest delivery (days)] VAR sf = [Safety stock (days)] VAR soon = FILTER(ALL(dim_supplier), dim_supplier[material_id] = mid && DATEDIFF([As of date], dim_supplier[contract_end_date], DAY) <= 90 && dim_supplier[contract_end_date] >= [As of date]) VAR ev = FILTER(ALL(event_parameters), event_parameters[material_id] = mid) VAR top1 = TOPN(1, FILTER(ALL(dim_supplier), dim_supplier[material_id] = mid), dim_supplier[spend_share_of_material_pct], DESC) VAR share = ROUND(MAXX(top1, dim_supplier[spend_share_of_material_pct]), 0) RETURN IF([Used in recipes flag] > 0 && NOT ISBLANK(mid), SWITCH(t, "Below safety stock", IF(NOT ISBLANK(d) && d < sf, FORMAT(d, "0") & " days of stock, safety level " & FORMAT(sf, "0") & " days"), "Stock ends before delivery", IF(NOT ISBLANK(d) && d < f, FORMAT(d, "0") & " days of stock, fastest delivery " & FORMAT(f, "0") & " days"), "Contract ends within 90 days", IF(NOT ISEMPTY(soon), CONCATENATEX(soon, dim_supplier[supplier_id] & " ends in " & DATEDIFF([As of date], dim_supplier[contract_end_date], DAY) & " days", "; ")), "Shocks announced", BLANK(), "Stock figure to verify", IF(CALCULATE(COUNTROWS(inventory), inventory[stock_corrected] = TRUE()) > 0, "Negative in the source file; needs a physical count"), "Dependence on one supplier", IF(share >= 50, MAXX(top1, dim_supplier[supplier_id]) & " holds " & FORMAT(share, "0") & "% of the order spend")))
+    MEASURE 'KPI'[Alert severity] = VAR t = SELECTEDVALUE(alert_types[Alert]) RETURN IF(NOT ISBLANK([Alert detail]), SWITCH(t, "Below safety stock", "High", "Contract ends within 90 days", "High", "Shocks announced", "High", "Stock ends before delivery", IF([Days of stock] < 30, "High", "Medium"), "Medium"))
+    MEASURE 'KPI'[Alert severity font] = SWITCH([Alert severity], "High", "#c93c33", "Medium", "#9a6b00")
+    MEASURE 'KPI'[Alert severity back] = SWITCH([Alert severity], "High", "#fbe3e1", "Medium", "#fbf1d9")
+    MEASURE 'KPI'[Stock bar colour] = IF([Days of stock] < [Fastest delivery (days)], "#c93c33", "#2456c9")
+    MEASURE 'KPI'[Days to contract end, used materials] = IF([Used in recipes flag] > 0, CALCULATE(DATEDIFF([As of date], MIN(dim_supplier[contract_end_date]), DAY), TREATAS(VALUES(dim_material[material_id]), dim_supplier[material_id])))
+    MEASURE 'KPI'[Contract bar colour] = IF([Days to contract end, used materials] <= 90, "#c93c33", "#2456c9")
+    MEASURE 'KPI'[Order spend, used materials] = IF(CALCULATE(COUNTROWS(dim_material), TREATAS(VALUES(dim_supplier[material_id]), dim_material[material_id]), dim_material[used_in_recipes] = TRUE()) > 0, [Order spend])
+    MEASURE 'KPI'[Delivery marker start] = [Fastest delivery, used materials] - 0.4
+    MEASURE 'KPI'[Delivery marker end] = [Fastest delivery, used materials] + 0.4
+    MEASURE 'KPI'[Margin mix effect (pts)] = SUMX(VALUES(dim_product[product_id]), VAR s25 = DIVIDE([Sales 2025], CALCULATE([Sales 2025], REMOVEFILTERS(dim_product))) VAR s26 = DIVIDE([Sales 2026], CALCULATE([Sales 2026], REMOVEFILTERS(dim_product))) RETURN (s26 - s25) * [Margin rate 2025]) * 100
+    MEASURE 'KPI'[Margin rate effect (pts)] = SUMX(VALUES(dim_product[product_id]), VAR s26 = DIVIDE([Sales 2026], CALCULATE([Sales 2026], REMOVEFILTERS(dim_product))) RETURN s26 * ([Margin rate 2026] - [Margin rate 2025])) * 100
+    MEASURE 'KPI'[Units sold growth] = DIVIDE(CALCULATE([Units sold], dim_month[year] = 2026, REMOVEFILTERS(dim_product)), CALCULATE([Units sold], dim_month[year] = 2025, REMOVEFILTERS(dim_product)))
+    MEASURE 'KPI'[Bill change from units sold] = CALCULATE([Material cost (products)], dim_month[year] = 2025) * ([Units sold growth] - 1)
+    MEASURE 'KPI'[Bill change from product mix] = SUMX(VALUES(dim_product[product_id]), CALCULATE([Units sold], dim_month[year] = 2026) * DIVIDE(CALCULATE([Material cost (products)], dim_month[year] = 2025), CALCULATE([Units sold], dim_month[year] = 2025))) - CALCULATE([Material cost (products)], dim_month[year] = 2025) * [Units sold growth]
+    MEASURE 'KPI'[Bill change from prices] = SUMX(VALUES(dim_product[product_id]), CALCULATE([Units sold], dim_month[year] = 2026) * (DIVIDE(CALCULATE([Material cost (products)], dim_month[year] = 2026), CALCULATE([Units sold], dim_month[year] = 2026)) - DIVIDE(CALCULATE([Material cost (products)], dim_month[year] = 2025), CALCULATE([Units sold], dim_month[year] = 2025))))
+    MEASURE 'KPI'[Price volatility] = STDEVX.S(FILTER(ADDCOLUMNS(ALL(dim_month[month_date]), "@c", VAR d = dim_month[month_date] VAR p = CALCULATE([Average market price], dim_month[month_date] = d, REMOVEFILTERS(dim_month)) VAR q = CALCULATE([Average market price], dim_month[month_date] = EDATE(d, -1), REMOVEFILTERS(dim_month)) RETURN DIVIDE(p - q, q)), NOT ISBLANK([@c])), [@c])
+    MEASURE 'KPI'[Price volatility, used materials] = IF([Used in recipes flag] > 0, [Price volatility])
+    MEASURE 'KPI'[Share of material cost 2026] = DIVIDE([Material cost 2026], CALCULATE([Material cost 2026], REMOVEFILTERS(dim_material)))
+    MEASURE 'KPI'[Volatility exposure] = IF([Used in recipes flag] > 0, [Price volatility] * [Share of material cost 2026] * 100)
+    MEASURE 'KPI'[Cocoa shock %] = CALCULATE(MAX(event_parameters[price_shock_pct]), event_parameters[material_id] = "MAT05", event_parameters[price_shock_pct] > 0) / 100
+    MEASURE 'KPI'[Cocoa shock start] = DATE(2026, 12, 1)
+    MEASURE 'KPI'[Cocoa shock end] = [Cocoa shock start] + 7 * CALCULATE(MAX(event_parameters[duration_weeks]), event_parameters[material_id] = "MAT05", event_parameters[price_shock_pct] > 0) - 1
+    MEASURE 'KPI'[Cocoa market price] = ROUND(CALCULATE(AVERAGE(fact_market_prices[price_eur_per_unit]), fact_market_prices[material_id] = "MAT05", fact_market_prices[month_date] = DATE(2026, 12, 1)), 3)
+    MEASURE 'KPI'[Cocoa price rise per kg] = [Cocoa market price] * [Cocoa shock %]
+    MEASURE 'KPI'[Cocoa kg December] = CALCULATE(SUM(fact_material_requirements[required_quantity]), fact_material_requirements[material_id] = "MAT05", fact_material_requirements[month_date] = DATE(2026, 12, 1))
+    MEASURE 'KPI'[Cocoa kg per month 2027 (assumed)] = ROUND(CALCULATE(SUM(fact_material_requirements[required_quantity]), fact_material_requirements[material_id] = "MAT05", fact_material_requirements[month_date] >= DATE(2026, 1, 1)) / 12, 2)
+    MEASURE 'KPI'[Cocoa mixed share] = ROUND(DIVIDE(CALCULATE(SUM(dim_supplier[spend_eur]), REMOVEFILTERS(dim_supplier), dim_supplier[material_id] = "MAT05", dim_supplier[pricing_type] = "Mixed"), CALCULATE(SUM(dim_supplier[spend_eur]), REMOVEFILTERS(dim_supplier), dim_supplier[material_id] = "MAT05")), 3)
+    MEASURE 'KPI'[Cocoa fixed share] = 1 - [Cocoa mixed share]
+    MEASURE 'KPI'[Cocoa fixed price ends] = CALCULATE(MIN(dim_supplier[contract_end_date]), REMOVEFILTERS(dim_supplier), dim_supplier[material_id] = "MAT05", dim_supplier[pricing_type] = "Fixed")
+    MEASURE 'KPI'[Cocoa shock days] = DATEDIFF([Cocoa shock start], [Cocoa shock end], DAY) + 1
+    MEASURE 'KPI'[Cocoa shock days in February] = DATEDIFF(DATE(2027, 1, 31), [Cocoa shock end], DAY)
+    MEASURE 'KPI'[Cocoa January days after the fixed price] = DATEDIFF([Cocoa fixed price ends], DATE(2027, 1, 31), DAY)
+    MEASURE 'KPI'[Cocoa kg in the shock period] = [Cocoa kg December] + [Cocoa kg per month 2027 (assumed)] + [Cocoa kg per month 2027 (assumed)] * [Cocoa shock days in February] / 28
+    MEASURE 'KPI'[Cocoa kg after the fixed price ends] = [Cocoa kg per month 2027 (assumed)] * [Cocoa January days after the fixed price] / 31 + [Cocoa kg per month 2027 (assumed)] * [Cocoa shock days in February] / 28
+    MEASURE 'KPI'[Cocoa stock days] = CALCULATE(SUM(inventory[coverage_days]), inventory[material_id] = "MAT05")
+    MEASURE 'KPI'[Cocoa safety stock days] = CALCULATE(SUM(inventory[safety_days]), inventory[material_id] = "MAT05")
+    MEASURE 'KPI'[Cocoa fastest delivery days] = CALCULATE(MIN(dim_supplier[lead_time_days]), REMOVEFILTERS(dim_supplier), dim_supplier[material_id] = "MAT05")
+    MEASURE 'KPI'[Cocoa reorder point days] = [Cocoa safety stock days] + [Cocoa fastest delivery days]
+    MEASURE 'KPI'[Cocoa days without ordering] = ROUNDDOWN([Cocoa stock days] - [Cocoa reorder point days], 0)
+    MEASURE 'KPI'[Cocoa days ordering again] = [Cocoa shock days] - [Cocoa days without ordering]
+    MEASURE 'KPI'[Cocoa kg covered by stock] = [Cocoa kg December] / 31 * [Cocoa days without ordering]
+    MEASURE 'KPI'[Cocoa cost when the fixed price ends] = [Cocoa price rise per kg] * [Cocoa fixed share] * [Cocoa kg after the fixed price ends]
+    MEASURE 'KPI'[Cocoa mixed cost if all follow] = [Cocoa price rise per kg] * [Cocoa mixed share] * [Cocoa kg in the shock period]
+    MEASURE 'KPI'[Cocoa mixed cost after stock if all follow] = [Cocoa price rise per kg] * [Cocoa mixed share] * ([Cocoa kg in the shock period] - [Cocoa kg covered by stock])
+    MEASURE 'KPI'[Cocoa S1 none follow] = 0 * [Cocoa mixed cost if all follow] + [Cocoa cost when the fixed price ends]
+    MEASURE 'KPI'[Cocoa S2 none follow] = 0 * [Cocoa mixed cost after stock if all follow]
+    MEASURE 'KPI'[Cocoa saved none follow] = [Cocoa S1 none follow] - [Cocoa S2 none follow]
+    MEASURE 'KPI'[Cocoa S1 half follow] = 0.5 * [Cocoa mixed cost if all follow] + [Cocoa cost when the fixed price ends]
+    MEASURE 'KPI'[Cocoa S2 half follow] = 0.5 * [Cocoa mixed cost after stock if all follow]
+    MEASURE 'KPI'[Cocoa saved half follow] = [Cocoa S1 half follow] - [Cocoa S2 half follow]
+    MEASURE 'KPI'[Cocoa S1 all follow] = 1 * [Cocoa mixed cost if all follow] + [Cocoa cost when the fixed price ends]
+    MEASURE 'KPI'[Cocoa S2 all follow] = 1 * [Cocoa mixed cost after stock if all follow]
+    MEASURE 'KPI'[Cocoa saved all follow] = [Cocoa S1 all follow] - [Cocoa S2 all follow]
+    MEASURE 'KPI'[Cocoa monthly cost S1] = SWITCH(SELECTEDVALUE(cocoa_months[Order]), 1, [Cocoa price rise per kg] * 0.5 * [Cocoa mixed share] * [Cocoa kg December], 2, [Cocoa price rise per kg] * (0.5 * [Cocoa mixed share] * [Cocoa kg per month 2027 (assumed)] + [Cocoa fixed share] * [Cocoa kg per month 2027 (assumed)] * [Cocoa January days after the fixed price] / 31), 3, [Cocoa price rise per kg] * (0.5 * [Cocoa mixed share] + [Cocoa fixed share]) * [Cocoa kg per month 2027 (assumed)] * [Cocoa shock days in February] / 28)
+    MEASURE 'KPI'[Cocoa monthly cost S2] = SWITCH(SELECTEDVALUE(cocoa_months[Order]), 1, [Cocoa price rise per kg] * 0.5 * [Cocoa mixed share] * [Cocoa kg December] / 31 * (31 - [Cocoa days without ordering]), 2, [Cocoa price rise per kg] * 0.5 * [Cocoa mixed share] * [Cocoa kg per month 2027 (assumed)], 3, [Cocoa price rise per kg] * 0.5 * [Cocoa mixed share] * [Cocoa kg per month 2027 (assumed)] * [Cocoa shock days in February] / 28)
+    MEASURE 'KPI'[Cocoa order spend by contract] = CALCULATE(SUM(dim_supplier[spend_eur]), dim_supplier[material_id] = "MAT05")
+    MEASURE 'KPI'[CS Contract] = IF(SELECTEDVALUE(dim_supplier[material_id]) = "MAT05", SELECTEDVALUE(dim_supplier[pricing_type]))
+    MEASURE 'KPI'[CS Price per kg] = IF(SELECTEDVALUE(dim_supplier[material_id]) = "MAT05", SUM(dim_supplier[contract_price_eur]))
+    MEASURE 'KPI'[CS Share] = IF(SELECTEDVALUE(dim_supplier[material_id]) = "MAT05", DIVIDE(SUM(dim_supplier[spend_eur]), CALCULATE(SUM(dim_supplier[spend_eur]), REMOVEFILTERS(dim_supplier), dim_supplier[material_id] = "MAT05")))
+    MEASURE 'KPI'[CS Delivers in] = IF(SELECTEDVALUE(dim_supplier[material_id]) = "MAT05", SUM(dim_supplier[lead_time_days]) & " days")
+    MEASURE 'KPI'[CS On time] = IF(SELECTEDVALUE(dim_supplier[material_id]) = "MAT05", DIVIDE(SUM(dim_supplier[ontime_orders_pct]), 100))
+    MEASURE 'KPI'[CS Contract ends] = IF(SELECTEDVALUE(dim_supplier[material_id]) = "MAT05", MIN(dim_supplier[contract_end_date]))
+    MEASURE 'KPI'[CS Contract ends font] = IF(MIN(dim_supplier[contract_end_date]) <= [Cocoa shock end], "#c93c33", "#1c2530")
+    MEASURE 'KPI'[CS Contract font] = IF(SELECTEDVALUE(dim_supplier[pricing_type]) = "Fixed", "#1f8a57", "#b4560f")
+    MEASURE 'KPI'[CS Contract back] = IF(SELECTEDVALUE(dim_supplier[pricing_type]) = "Fixed", "#e4f2ea", "#fbe9da")
+    MEASURE 'KPI'[Card Cocoa rise] = FORMAT([Cocoa price rise per kg], "+€0.00")
+    MEASURE 'KPI'[Card Cocoa rise note] = "market price up " & FORMAT([Cocoa shock %], "0%")
+    MEASURE 'KPI'[Card Cocoa rise pill] = FORMAT([Cocoa market price], "€0.00") & " → " & FORMAT([Cocoa market price] * (1 + [Cocoa shock %]), "€0.00") & " per kg"
+    MEASURE 'KPI'[Card Cocoa S1] = FORMAT([Cocoa S1 half follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S1 note] = "if half of our mixed-price contracts follow the rise"
+    MEASURE 'KPI'[Card Cocoa S1 pill] = FORMAT([Cocoa S1 none follow], "€#,0") & " if none follow · " & FORMAT([Cocoa S1 all follow], "€#,0") & " if all follow"
+    MEASURE 'KPI'[Card Cocoa S2] = FORMAT([Cocoa S2 half follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S2 note] = "if half of our mixed-price contracts follow the rise"
+    MEASURE 'KPI'[Card Cocoa S2 pill] = FORMAT([Cocoa S2 half follow], "€#,0") & " to " & FORMAT([Cocoa S1 half follow], "€#,0") & " with the cost of the two measures"
+    MEASURE 'KPI'[Card Cocoa saved] = FORMAT([Cocoa saved half follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa saved note] = FORMAT([Cocoa S1 half follow], "€#,0") & " − " & FORMAT([Cocoa S2 half follow], "€#,0") & ", same half-follow case"
+    MEASURE 'KPI'[Card Cocoa saved pill] = FORMAT(DIVIDE([Cocoa saved half follow], [Cocoa S1 half follow]), "0%") & " of the extra cost"
+    MEASURE 'KPI'[Card Cocoa S1 none] = FORMAT([Cocoa S1 none follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S1 none parts] = "mixed " & FORMAT(ROUND([Cocoa S1 none follow], 0) - ROUND([Cocoa cost when the fixed price ends], 0), "€#,0") & " + fixed " & FORMAT([Cocoa cost when the fixed price ends], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S2 none] = FORMAT([Cocoa S2 none follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S2 none parts] = "mixed " & FORMAT([Cocoa S2 none follow], "€#,0") & " + fixed €0"
+    MEASURE 'KPI'[Card Cocoa saved none] = FORMAT([Cocoa saved none follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa saved none parts] = "stock " & FORMAT(ROUND([Cocoa saved none follow], 0) - ROUND([Cocoa cost when the fixed price ends], 0), "€#,0") & " + fixed " & FORMAT([Cocoa cost when the fixed price ends], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S1 half] = FORMAT([Cocoa S1 half follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S1 half parts] = "mixed " & FORMAT(ROUND([Cocoa S1 half follow], 0) - ROUND([Cocoa cost when the fixed price ends], 0), "€#,0") & " + fixed " & FORMAT([Cocoa cost when the fixed price ends], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S2 half] = FORMAT([Cocoa S2 half follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S2 half parts] = "mixed " & FORMAT([Cocoa S2 half follow], "€#,0") & " + fixed €0"
+    MEASURE 'KPI'[Card Cocoa saved half] = FORMAT([Cocoa saved half follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa saved half parts] = "stock " & FORMAT(ROUND([Cocoa saved half follow], 0) - ROUND([Cocoa cost when the fixed price ends], 0), "€#,0") & " + fixed " & FORMAT([Cocoa cost when the fixed price ends], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S1 all] = FORMAT([Cocoa S1 all follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S1 all parts] = "mixed " & FORMAT(ROUND([Cocoa S1 all follow], 0) - ROUND([Cocoa cost when the fixed price ends], 0), "€#,0") & " + fixed " & FORMAT([Cocoa cost when the fixed price ends], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S2 all] = FORMAT([Cocoa S2 all follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa S2 all parts] = "mixed " & FORMAT([Cocoa S2 all follow], "€#,0") & " + fixed €0"
+    MEASURE 'KPI'[Card Cocoa saved all] = FORMAT([Cocoa saved all follow], "€#,0")
+    MEASURE 'KPI'[Card Cocoa saved all parts] = "stock " & FORMAT(ROUND([Cocoa saved all follow], 0) - ROUND([Cocoa cost when the fixed price ends], 0), "€#,0") & " + fixed " & FORMAT([Cocoa cost when the fixed price ends], "€#,0")
+    MEASURE 'KPI'[Card Cocoa split note] = "The fixed price protects " & FORMAT([Cocoa fixed share], "0%") & " of our cocoa, but only until " & FORMAT([Cocoa fixed price ends], "d mmmm") & ". The price rise lasts until " & FORMAT([Cocoa shock end], "d mmmm") & "."
+    MEASURE 'KPI'[Card Cocoa stock days] = FORMAT([Cocoa stock days], "0.0") & " days"
+    MEASURE 'KPI'[Card Cocoa reorder days] = FORMAT([Cocoa reorder point days], "0.0") & " days"
+    MEASURE 'KPI'[Card Cocoa reorder note] = "= " & FORMAT([Cocoa safety stock days], "0.0") & " safety + " & [Cocoa fastest delivery days] & " delivery"
+    MEASURE 'KPI'[Card Cocoa wait days] = [Cocoa days without ordering] & " days"
+    MEASURE 'KPI'[Card Cocoa timeline note] = [Cocoa days without ordering] & " days without ordering, then " & [Cocoa days ordering again] & " days ordering again. Our fixed price ends on " & FORMAT([Cocoa fixed price ends], "d mmmm") & "."
