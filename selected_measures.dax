@@ -1,0 +1,30 @@
+-- Curated original NutriNova DAX definitions.
+-- Dependencies on other original measures and the PBIX model remain.
+DEFINE
+    MEASURE 'KPI'[Sales] = SUM(fact_product_month[revenue_eur])
+    MEASURE 'KPI'[Sales 2025] = CALCULATE([Sales], dim_month[year] = 2025)
+    MEASURE 'KPI'[Sales 2026] = CALCULATE([Sales], dim_month[year] = 2026)
+    MEASURE 'KPI'[Sales growth %] = DIVIDE([Sales 2026] - [Sales 2025], [Sales 2025])
+    MEASURE 'KPI'[Contribution margin] = SUM(fact_product_month[contribution_margin_eur])
+    MEASURE 'KPI'[Margin rate] = DIVIDE([Contribution margin], [Sales])
+    MEASURE 'KPI'[Material cost] = SUM(fact_material_requirements[material_cost_eur])
+    MEASURE 'KPI'[Quantity required] = SUM(fact_material_requirements[required_quantity])
+    MEASURE 'KPI'[Price paid per unit] = DIVIDE([Material cost], [Quantity required])
+    MEASURE 'KPI'[Order spend] = CALCULATE(SUM(fact_purchases[amount_eur]), fact_purchases[verified] = TRUE())
+    MEASURE 'KPI'[Orders] = CALCULATE(COUNTROWS(fact_purchases), fact_purchases[verified] = TRUE())
+    MEASURE 'KPI'[Late orders] = CALCULATE([Orders], fact_purchases[is_late] = TRUE())
+    MEASURE 'KPI'[Late orders %] = DIVIDE([Late orders], [Orders])
+    MEASURE 'KPI'[Average delay when late (days)] = CALCULATE(AVERAGE(fact_purchases[delay_days]), fact_purchases[verified] = TRUE(), fact_purchases[is_late] = TRUE())
+    MEASURE 'KPI'[Days of stock] = SUM(inventory[coverage_days])
+    MEASURE 'KPI'[Fastest delivery (days)] = CALCULATE(MIN(dim_supplier[lead_time_days]), TREATAS(VALUES(dim_material[material_id]), dim_supplier[material_id]))
+    MEASURE 'KPI'[Materials where stock ends before a delivery] = COALESCE(COUNTROWS(FILTER(CALCULATETABLE(VALUES(dim_material[material_id]), dim_material[used_in_recipes] = TRUE()), [Days of stock] < [Fastest delivery (days)])), 0)
+    MEASURE 'KPI'[As of date] = DATE(2026, 11, 5)
+    MEASURE 'KPI'[Contracts ending within 90 days] = COALESCE(COUNTROWS(FILTER(dim_supplier, LOOKUPVALUE(dim_material[used_in_recipes], dim_material[material_id], dim_supplier[material_id]) = TRUE() && DATEDIFF([As of date], dim_supplier[contract_end_date], DAY) <= 90 && dim_supplier[contract_end_date] >= [As of date])), 0)
+    MEASURE 'KPI'[Price volatility] = STDEVX.S(FILTER(ADDCOLUMNS(ALL(dim_month[month_date]), "@c", VAR d = dim_month[month_date] VAR p = CALCULATE([Average market price], dim_month[month_date] = d, REMOVEFILTERS(dim_month)) VAR q = CALCULATE([Average market price], dim_month[month_date] = EDATE(d, -1), REMOVEFILTERS(dim_month)) RETURN DIVIDE(p - q, q)), NOT ISBLANK([@c])), [@c])
+    MEASURE 'KPI'[Volatility exposure] = IF([Used in recipes flag] > 0, [Price volatility] * [Share of material cost 2026] * 100)
+    MEASURE 'KPI'[Cocoa shock %] = CALCULATE(MAX(event_parameters[price_shock_pct]), event_parameters[material_id] = "MAT05", event_parameters[price_shock_pct] > 0) / 100
+    MEASURE 'KPI'[Cocoa market price] = ROUND(CALCULATE(AVERAGE(fact_market_prices[price_eur_per_unit]), fact_market_prices[material_id] = "MAT05", fact_market_prices[month_date] = DATE(2026, 12, 1)), 3)
+    MEASURE 'KPI'[Cocoa price rise per kg] = [Cocoa market price] * [Cocoa shock %]
+    MEASURE 'KPI'[Cocoa S1 half follow] = 0.5 * [Cocoa mixed cost if all follow] + [Cocoa cost when the fixed price ends]
+    MEASURE 'KPI'[Cocoa S2 half follow] = 0.5 * [Cocoa mixed cost after stock if all follow]
+    MEASURE 'KPI'[Cocoa saved half follow] = [Cocoa S1 half follow] - [Cocoa S2 half follow]
